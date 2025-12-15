@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Modos griegos y armonía modal</title>
+  <script src="https://unpkg.com/vexflow@1.2.93/releases/vexflow-min.js"></script>
+
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background:#f1f197;
+      padding:20px;
+      color:#353535;
+    }
+
+    h1 {
+      text-align:center;
+      margin-bottom:10px;
+      font-size:1.8em;
+    }
+
+    h1 small {
+      font-size:0.6em;
+      color:#555;
+      font-weight:normal;
+    }
+
+    label, select {
+      font-size:0.9em;
+    }
+
+    select {
+      margin:0 10px 15px 5px;
+      padding:3px 4px;
+    }
+
+    table {
+      border-collapse: collapse;
+      margin-bottom:2em;
+      font-size:0.95em;
+    }
+
+    th, td {
+      border:1px solid #737373;
+      padding:6px 10px;
+      text-align:center;
+      cursor:pointer;
+    }
+
+    th {
+      background:#222;
+      color:white;
+      font-weight:bold;
+    }
+
+    .mode {
+      font-weight:bold;
+      background:#ffffff;
+    }
+
+    .selected {
+      background:#ffd54f !important;
+      font-weight:bold;
+    }
+
+    .panel {
+      max-width:720px;
+      margin:0 auto;
+      background:#fff;
+      padding:15px 20px 20px;
+      border-radius:6px;
+      box-shadow:0 2px 6px rgba(0,0,0,0.08);
+      text-align:center;
+    }
+
+    .staff-row {
+      display:flex;
+      justify-content:center;
+      align-items: center;
+      /* gap:30px;
+      margin-top:10px; */
+    }
+
+    svg {
+      transform: scale(0.9);
+      transform-origin: top center;
+    }
+
+    sheet1, .sheet2 {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+    }
+.phantomText{
+    color: rgba(255, 255, 255, 0);
+    user-select: none;
+}
+
+  </style>
+</head>
+
+<body>
+
+<h1>
+  Modos griegos y armonía modal<br>
+  <small>Herramienta para el estudio del intercambio modal</small>
+</h1>
+
+<div style="text-align:center; margin-bottom:10px;">
+  <label>Tónica:</label>
+  <select id="root"></select>
+
+  <label>Sonido:</label>
+  <select id="soundSelect">
+    <option value="sine">Sintetizador</option>
+    <option value="piano">Piano simple</option>
+  </select>
+</div>
+
+<div style="text-align:center;">
+  <table id="table" style="margin:0 auto 30px auto"></table>
+</div>
+
+<div class="panel">
+  <!-- <h3 id="chordTitle">—</h3>
+  <div id="chordInfo" style="margin-bottom:10px; font-size:0.85em"></div> -->
+
+  <div class="staff-row">
+    <div class="sheet1">
+
+        <h3 id="chordTitle">—</h3>
+       <div id="chordInfo" ></div>
+      <div id="staff"></div>
+    </div>
+    <div class="sheet2">
+      <h4 id="scaleTitle" >Escala</h4>
+        <div class="phantomText" >notes</div>
+      <div id="scaleStaff"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===================== DATOS MUSICALES ===================== */
+
+const naturalNotes = ['C','D','E','F','G','A','B'];
+
+const notes = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+
+const modes = {
+  Jónico:     [0,2,4,5,7,9,11],
+  Dórico:     [0,2,3,5,7,9,10],
+  Frigio:     [0,1,3,5,7,8,10],
+  Lidio:      [0,2,4,6,7,9,11],
+  Mixolidio:  [0,2,4,5,7,9,10],
+  Eólico:     [0,2,3,5,7,8,10],
+  Locrio:     [0,1,3,5,6,8,10]
+};
+
+const chordQualities = {
+  Jónico:     ['maj7','m7','m7','maj7','7','m7','m7b5'],
+  Dórico:     ['m7','m7','maj7','7','m7','m7b5','maj7'],
+  Frigio:     ['m7','maj7','7','m7','m7b5','maj7','m7'],
+  Lidio:      ['maj7','7','m7','m7b5','maj7','m7','m7'],
+  Mixolidio:  ['7','m7','m7b5','maj7','m7','m7','maj7'],
+  Eólico:     ['m7','m7b5','maj7','m7','m7','maj7','7'],
+  Locrio:     ['m7b5','maj7','m7','m7','maj7','7','m7']
+};
+
+/* ===================== UI ===================== */
+
+const rootSelect = document.getElementById('root');
+const table = document.getElementById('table');
+const chordTitle = document.getElementById('chordTitle');
+const chordInfo = document.getElementById('chordInfo');
+const soundSelect = document.getElementById('soundSelect');
+
+let selectedCell = null;
+
+notes.forEach(n => rootSelect.innerHTML += `<option>${n}</option>`);
+rootSelect.onchange = render;
+
+/* ===================== TABLA ===================== */
+
+function render() {
+  table.innerHTML = '';
+
+  const header = document.createElement('tr');
+  header.innerHTML =
+    '<th>Modo</th>' +
+    ['I','II','III','IV','V','VI','VII'].map(g => `<th>${g}</th>`).join('');
+  table.appendChild(header);
+
+  for (let mode in modes) {
+    const row = document.createElement('tr');
+    row.innerHTML = `<td class="mode">${mode}</td>`;
+
+    modes[mode].forEach((_, i) => {
+      const scaleNotes = getScaleNotes(rootSelect.value, mode);
+      const noteName = scaleNotes[i].split('/')[0];
+      const quality = chordQualities[mode][i];
+
+      const cell = document.createElement('td');
+      cell.textContent = noteName + quality;
+
+      cell.onclick = () => {
+        if (selectedCell) selectedCell.classList.remove('selected');
+        cell.classList.add('selected');
+        selectedCell = cell;
+        playChord(noteName, quality);
+        showChord(noteName, quality, mode, i);
+      };
+
+      row.appendChild(cell);
+    });
+
+    table.appendChild(row);
+  }
+}
+
+/* ===================== AUDIO ===================== */
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function freq(note) {
+  const A4 = 440;
+  const index = notes.indexOf(note);
+  return A4 * Math.pow(2, (index - 9) / 12);
+}
+
+function playChord(root, quality) {
+  let intervals = [0,4,7,11];
+  if (quality === 'm7') intervals = [0,3,7,10];
+  if (quality === '7') intervals = [0,4,7,10];
+  if (quality === 'm7b5') intervals = [0,3,6,10];
+
+  intervals.forEach(i => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = soundSelect.value === 'piano' ? 'triangle' : 'sine';
+    osc.frequency.value = freq(root) * Math.pow(2, i / 12);
+    gain.gain.value = 0.12;
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + 1.2);
+  });
+}
+
+/* ===================== VEXFLOW ===================== */
+
+const VF = Vex.Flow;
+
+function showChord(note, quality, mode, degree) {
+  const roman = ['I','II','III','IV','V','VI','VII'][degree];
+  chordTitle.textContent = note + quality;
+  chordInfo.textContent = `${roman} grado ${mode} de ${rootSelect.value}`;
+
+  drawVex('staff', getChordNotes(note, quality, mode, degree), true);
+
+  document.getElementById('scaleTitle').textContent =
+    `Escala de ${rootSelect.value} ${mode}  `;
+
+  drawVex('scaleStaff', getScaleNotes(rootSelect.value, mode), false);
+}
+
+function getChordNotes(root, quality, mode, degree) {
+  const baseOctave = 4;
+  const scale = getScaleNotes(rootSelect.value, mode).map(n => n.split('/')[0]);
+  const chordDegrees = [0,2,4,6];
+
+  let currentOctave = baseOctave;
+  let lastLetterIndex = null;
+
+  return chordDegrees.map(d => {
+    const noteName = scale[(degree + d) % 7];
+    const letter = noteName[0];
+    const accidental = noteName[1] || '';
+    const letterIndex = naturalNotes.indexOf(letter);
+
+    if (lastLetterIndex !== null && letterIndex <= lastLetterIndex) {
+      currentOctave++;
+    }
+    lastLetterIndex = letterIndex;
+
+    return letter + accidental + '/' + currentOctave;
+  });
+}
+
+function getScaleNotes(root, mode) {
+  const baseOctave = 4;
+  const rootLetterIdx = naturalNotes.indexOf(root[0]);
+  const intervals = modes[mode];
+
+  let currentOctave = baseOctave;
+  let lastLetterIndex = null;
+
+  return intervals.map((interval, i) => {
+    const letterIdx = (rootLetterIdx + i) % 7;
+    const letter = naturalNotes[letterIdx];
+
+    if (lastLetterIndex !== null && letterIdx <= lastLetterIndex) {
+      currentOctave++;
+    }
+    lastLetterIndex = letterIdx;
+
+    const rootChrom = notes.indexOf(root);
+    const targetChrom = (rootChrom + interval) % 12;
+    const naturalChrom = notes.indexOf(letter);
+
+    let accidental = '';
+    const diff = (targetChrom - naturalChrom + 12) % 12;
+    if (diff === 1) accidental = '#';
+    if (diff === 11) accidental = 'b';
+
+    return letter + accidental + '/' + currentOctave;
+  });
+}
+
+function drawVex(id, notesArr, isChord) {
+  const el = document.getElementById(id);
+  el.innerHTML = '';
+
+  const renderer = new VF.Renderer(el, VF.Renderer.Backends.SVG);
+  renderer.resize(300, 140);
+  const ctx = renderer.getContext();
+
+  const stave = new VF.Stave(10, 30, 280);
+  stave.addClef('treble');
+  stave.setContext(ctx).draw();
+
+  const toKey = n => n.toLowerCase();
+  let voice;
+
+  if (isChord) {
+    const note = new VF.StaveNote({
+      keys: notesArr.map(toKey),
+      duration: 'w',
+      clef: 'treble'
+    });
+
+    notesArr.forEach((n, i) => {
+      if (n.includes('b')) note.addAccidental(i, new VF.Accidental('b'));
+      if (n.includes('#')) note.addAccidental(i, new VF.Accidental('#'));
+    });
+
+    voice = new VF.Voice({ num_beats: 1, beat_value: 1 });
+    voice.addTickables([note]);
+  } else {
+    const notes = notesArr.map(n => {
+      const sn = new VF.StaveNote({
+        keys: [toKey(n)],
+        duration: 'q',
+        clef: 'treble'
+      });
+      if (n.includes('b')) sn.addAccidental(0, new VF.Accidental('b'));
+      if (n.includes('#')) sn.addAccidental(0, new VF.Accidental('#'));
+      return sn;
+    });
+
+    voice = new VF.Voice({ num_beats: notes.length, beat_value: 4 });
+    voice.addTickables(notes);
+  }
+
+  new VF.Formatter().joinVoices([voice]).format([voice], 220);
+  voice.draw(ctx, stave);
+}
+
+render();
+</script>
+
+</body>
+</html>
